@@ -1,4 +1,4 @@
-using Mirra_Portal_API.Database.Repositories.Interfaces;
+﻿using Mirra_Portal_API.Database.Repositories.Interfaces;
 using Mirra_Portal_API.Exceptions;
 using Mirra_Portal_API.Helper;
 using Mirra_Portal_API.Model;
@@ -54,7 +54,7 @@ namespace Mirra_Portal_API.Services
         private async Task<Customer> updateCustomerPassword(Customer existingCustomer, Customer newCustomer)
         {
             existingCustomer.Password = newCustomer.Password;
-            existingCustomer.ReferralCode = newCustomer.ReferralCode ?? existingCustomer.ReferralCode;
+            existingCustomer.ReferralCode ??= newCustomer.ReferralCode;
             return await _customerRepository.Update(existingCustomer);
         }
 
