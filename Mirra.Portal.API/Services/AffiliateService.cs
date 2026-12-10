@@ -39,6 +39,7 @@ namespace Mirra_Portal_API.Services
             Affiliate affiliate;
             if (existingAffiliate != null)
             {
+                await discardUnprovenAccess(existingAffiliate);
                 existingAffiliate.Name = newAffiliate.Name;
                 existingAffiliate.Password = hashedPassword;
                 affiliate = existingAffiliate;
@@ -50,12 +51,7 @@ namespace Mirra_Portal_API.Services
                 affiliate = await _affiliateRepository.Create(newAffiliate);
             }
 
-            var activationCode = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
-            affiliate.EmailActivationCode = activationCode;
-            affiliate.EmailActivationFailedAttempts = 0;
-            affiliate = await _affiliateRepository.Update(affiliate);
-            await _emailService.SendAffiliateActivationCode(affiliate.Email, activationCode);
-            return affiliate;
+            return await sendActivationCode(affiliate);
         }
 
         public async Task<(Token token, Affiliate affiliate)> ActivateEmail(string email, string code)
@@ -95,16 +91,21 @@ namespace Mirra_Portal_API.Services
             return (_tokenService.GenerateAffiliateToken(affiliate), affiliate);
         }
 
-        public async Task<(Token token, Affiliate affiliate)> SocialLogin(AffiliateSocialLoginRequest request)
+        public async Task<AffiliateSocialLoginResult> SocialLogin(AffiliateSocialLoginRequest request)
         {
             var identity = await _externalIdentityValidator.Validate(request.Provider, request.IdToken, request.Nonce);
 
             var affiliate = await _affiliateRepository.GetByExternalLogin(identity.Provider, identity.Subject)
                 ?? await linkOrCreateAffiliate(identity);
 
-            return (_tokenService.GenerateAffiliateToken(affiliate), affiliate);
+            if (!affiliate.IsEmailActivated)
+                return new AffiliateSocialLoginResult { Affiliate = await sendActivationCode(affiliate) };
+
+            return new AffiliateSocialLoginResult { Affiliate = affiliate, Token = _tokenService.GenerateAffiliateToken(affiliate) };
         }
 
+        // Só liga a conta social a um afiliado existente quando o provedor garante que o e-mail é do usuário.
+        // Sem essa garantia, a conta nova fica pendente até a pessoa confirmar o código enviado ao e-mail.
         private async Task<Affiliate> linkOrCreateAffiliate(ExternalIdentity identity)
         {
             if (string.IsNullOrEmpty(identity.Email))
@@ -120,15 +121,13 @@ namespace Mirra_Portal_API.Services
                     Name = string.IsNullOrWhiteSpace(identity.Name) ? identity.Email : identity.Name,
                     Email = identity.Email,
                     ReferralCode = await generateUniqueReferralCode(),
-                    IsEmailActivated = true
+                    IsEmailActivated = identity.IsEmailVerifiedByProvider
                 });
             }
             else if (identity.IsEmailVerifiedByProvider)
             {
-                // Uma conta local nunca ativada pode ter sido criada por outra pessoa com este e-mail:
-                // descartamos a senha dela para que só o dono verificado do e-mail tenha acesso.
                 if (!existingAffiliate.IsEmailActivated)
-                    existingAffiliate.Password = null;
+                    await discardUnprovenAccess(existingAffiliate);
 
                 existingAffiliate.IsEmailActivated = true;
                 existingAffiliate.EmailActivationCode = null;
@@ -140,6 +139,24 @@ namespace Mirra_Portal_API.Services
             }
 
             await _affiliateRepository.AddExternalLogin(affiliate.Id, identity.Provider, identity.Subject);
+            return affiliate;
+        }
+
+        // Uma conta nunca ativada pode ter sido criada por outra pessoa usando este e-mail (com senha ou com uma
+        // conta social sem e-mail verificado). Quando o dono do e-mail aparece, esses acessos anteriores são descartados.
+        private async Task discardUnprovenAccess(Affiliate unactivatedAffiliate)
+        {
+            unactivatedAffiliate.Password = null;
+            await _affiliateRepository.RemoveExternalLogins(unactivatedAffiliate.Id);
+        }
+
+        private async Task<Affiliate> sendActivationCode(Affiliate affiliate)
+        {
+            var activationCode = RandomNumberGenerator.GetInt32(1_000_000).ToString("D6");
+            affiliate.EmailActivationCode = activationCode;
+            affiliate.EmailActivationFailedAttempts = 0;
+            affiliate = await _affiliateRepository.Update(affiliate);
+            await _emailService.SendAffiliateActivationCode(affiliate.Email, activationCode);
             return affiliate;
         }
 

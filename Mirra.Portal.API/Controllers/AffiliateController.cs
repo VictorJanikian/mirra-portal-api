@@ -52,7 +52,14 @@ namespace Mirra_Portal_API.Controllers
         [HttpPost("social-login")]
         public Task<IActionResult> SocialLogin([FromBody] AffiliateSocialLoginRequest request)
         {
-            return handle(async () => Ok(toLoginResponse(await _affiliateService.SocialLogin(request))));
+            return handle(async () =>
+            {
+                var result = await _affiliateService.SocialLogin(request);
+                if (result.RequiresEmailActivation)
+                    return Accepted(new AffiliateActivationRequiredResponse { Email = result.Affiliate.Email });
+
+                return Ok(toLoginResponse((result.Token!, result.Affiliate)));
+            });
         }
 
         [HttpGet("me")]

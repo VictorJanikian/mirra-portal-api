@@ -19,6 +19,8 @@ namespace Mirra_Portal_API.Services
         private static readonly ConfigurationManager<OpenIdConnectConfiguration> microsoftConfiguration =
             createConfigurationManager("https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration");
 
+        private const string MicrosoftPersonalAccountsTenantId = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
         private static readonly string[] googleIssuers = { "https://accounts.google.com", "accounts.google.com" };
 
         private readonly SocialLoginSettings _settings;
@@ -99,11 +101,25 @@ namespace Mirra_Portal_API.Services
             return email?.Trim().ToLowerInvariant();
         }
 
-        // A Microsoft não garante que o e-mail do token pertença ao usuário, por isso só o Google é tratado como verificado.
         private static bool isEmailVerifiedByProvider(EExternalLoginProvider provider, ClaimsPrincipal principal)
         {
             return provider == EExternalLoginProvider.Google
-                && string.Equals(principal.FindFirst("email_verified")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+                ? isTrue(principal.FindFirst("email_verified")?.Value)
+                : isMicrosoftEmailVerified(principal);
+        }
+
+        // Em contas corporativas o administrador do tenant pode preencher qualquer e-mail no usuário ("nOAuth").
+        // Só confiamos no e-mail de contas pessoais (verificado pela própria Microsoft) ou quando a claim opcional
+        // xms_edov confirma que o domínio do e-mail pertence ao tenant.
+        private static bool isMicrosoftEmailVerified(ClaimsPrincipal principal)
+        {
+            var isPersonalAccount = principal.FindFirst("tid")?.Value == MicrosoftPersonalAccountsTenantId;
+            return isPersonalAccount || isTrue(principal.FindFirst("xms_edov")?.Value);
+        }
+
+        private static bool isTrue(string? claimValue)
+        {
+            return string.Equals(claimValue, "true", StringComparison.OrdinalIgnoreCase) || claimValue == "1";
         }
 
         private static ConfigurationManager<OpenIdConnectConfiguration> createConfigurationManager(string metadataAddress)

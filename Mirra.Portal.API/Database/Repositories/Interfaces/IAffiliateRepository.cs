@@ -12,6 +12,7 @@ namespace Mirra_Portal_API.Database.Repositories.Interfaces
         Task<bool> ReferralCodeExists(string referralCode);
         Task<Affiliate?> GetByExternalLogin(EExternalLoginProvider provider, string providerUserId);
         Task AddExternalLogin(int affiliateId, EExternalLoginProvider provider, string providerUserId);
+        Task RemoveExternalLogins(int affiliateId);
         Task<List<ReferredCustomer>> GetReferredCustomers(string referralCode);
     }
 }

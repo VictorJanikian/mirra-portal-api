@@ -8,7 +8,7 @@ namespace Mirra_Portal_API.Services.Interfaces
         Task<Affiliate> Register(Affiliate newAffiliate);
         Task<(Token token, Affiliate affiliate)> ActivateEmail(string email, string code);
         Task<(Token token, Affiliate affiliate)> Login(string email, string password);
-        Task<(Token token, Affiliate affiliate)> SocialLogin(AffiliateSocialLoginRequest request);
+        Task<AffiliateSocialLoginResult> SocialLogin(AffiliateSocialLoginRequest request);
         Task<Affiliate> GetById(int affiliateId);
         Task<List<ReferredCustomer>> GetReferredCustomers(int affiliateId);
     }

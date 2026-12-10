@@ -78,6 +78,13 @@ namespace Mirra_Portal_API.Database.Repositories
             await _context.SaveChangesAsync();
         }
 
+        public async Task RemoveExternalLogins(int affiliateId)
+        {
+            await _context.AffiliateExternalLogins
+                .Where(login => login.AffiliateId == affiliateId)
+                .ExecuteDeleteAsync();
+        }
+
         public async Task<List<ReferredCustomer>> GetReferredCustomers(string referralCode)
         {
             return await _context.Customers
