@@ -89,6 +89,7 @@ void addServices(IServiceCollection services)
     services.AddScoped<IAffiliateService, AffiliateService>();
     services.AddScoped<IAffiliateRepository, AffiliateRepository>();
     services.AddScoped<IExternalIdentityValidator, ExternalIdentityValidator>();
+    services.AddScoped<IExternalLoginTicketService, ExternalLoginTicketService>();
     services.AddScoped<IEmailService, EmailService>();
     services.AddScoped<ILoginService, LoginService>();
     services.AddScoped<ITokenService, TokenService>();

@@ -17,14 +17,17 @@ namespace Mirra_Portal_API.Services
         private readonly IEmailService _emailService;
         private readonly ITokenService _tokenService;
         private readonly IExternalIdentityValidator _externalIdentityValidator;
+        private readonly IExternalLoginTicketService _externalLoginTicketService;
 
         public AffiliateService(IAffiliateRepository affiliateRepository, IEmailService emailService,
-                                ITokenService tokenService, IExternalIdentityValidator externalIdentityValidator)
+                                ITokenService tokenService, IExternalIdentityValidator externalIdentityValidator,
+                                IExternalLoginTicketService externalLoginTicketService)
         {
             _affiliateRepository = affiliateRepository;
             _emailService = emailService;
             _tokenService = tokenService;
             _externalIdentityValidator = externalIdentityValidator;
+            _externalLoginTicketService = externalLoginTicketService;
         }
 
         public async Task<Affiliate> Register(Affiliate newAffiliate)
@@ -54,7 +57,7 @@ namespace Mirra_Portal_API.Services
             return await sendActivationCode(affiliate);
         }
 
-        public async Task<(Token token, Affiliate affiliate)> ActivateEmail(string email, string code)
+        public async Task<(Token token, Affiliate affiliate)> ActivateEmail(string email, string code, string? externalLoginTicket)
         {
             var affiliate = await _affiliateRepository.GetByEmail(normalizeEmail(email))
                 ?? throw new NotFoundException($"Affiliate with email {email} not found.");
@@ -75,7 +78,18 @@ namespace Mirra_Portal_API.Services
             affiliate.IsEmailActivated = true;
             affiliate.EmailActivationCode = null;
             affiliate = await _affiliateRepository.Update(affiliate);
+            await linkPendingExternalLogin(affiliate, externalLoginTicket);
             return (_tokenService.GenerateAffiliateToken(affiliate), affiliate);
+        }
+
+        private async Task linkPendingExternalLogin(Affiliate activatedAffiliate, string? externalLoginTicket)
+        {
+            await _affiliateRepository.RemoveExternalLogins(activatedAffiliate.Id);
+            if (string.IsNullOrEmpty(externalLoginTicket)) return;
+
+            var pendingLogin = _externalLoginTicketService.Read(externalLoginTicket, activatedAffiliate.Id);
+            if (pendingLogin != null)
+                await _affiliateRepository.AddExternalLogin(activatedAffiliate.Id, pendingLogin.Value.provider, pendingLogin.Value.providerUserId);
         }
 
         public async Task<(Token token, Affiliate affiliate)> Login(string email, string password)
@@ -95,36 +109,32 @@ namespace Mirra_Portal_API.Services
         {
             var identity = await _externalIdentityValidator.Validate(request.Provider, request.IdToken, request.Nonce);
 
-            var affiliate = await _affiliateRepository.GetByExternalLogin(identity.Provider, identity.Subject)
-                ?? await linkOrCreateAffiliate(identity);
+            var linkedAffiliate = await _affiliateRepository.GetByExternalLogin(identity.Provider, identity.Subject);
+            if (linkedAffiliate != null && linkedAffiliate.IsEmailActivated)
+                return signedIn(linkedAffiliate);
 
-            if (!affiliate.IsEmailActivated)
-                return new AffiliateSocialLoginResult { Affiliate = await sendActivationCode(affiliate) };
-
-            return new AffiliateSocialLoginResult { Affiliate = affiliate, Token = _tokenService.GenerateAffiliateToken(affiliate) };
-        }
-
-        // Só liga a conta social a um afiliado existente quando o provedor garante que o e-mail é do usuário.
-        // Sem essa garantia, a conta nova fica pendente até a pessoa confirmar o código enviado ao e-mail.
-        private async Task<Affiliate> linkOrCreateAffiliate(ExternalIdentity identity)
-        {
             if (string.IsNullOrEmpty(identity.Email))
                 throw new BadRequestException($"Your {identity.Provider} account did not share an e-mail address.");
 
             var existingAffiliate = await _affiliateRepository.GetByEmail(identity.Email);
-            Affiliate affiliate;
 
+            if (identity.IsEmailVerifiedByProvider)
+                return signedIn(await signInWithVerifiedEmail(identity, existingAffiliate));
+
+            if (existingAffiliate == null || !existingAffiliate.IsEmailActivated)
+                return await requireEmailActivation(identity, existingAffiliate);
+
+            throw new BadRequestException("An affiliate account with this e-mail already exists. Please sign in with your e-mail and password.");
+        }
+
+        private async Task<Affiliate> signInWithVerifiedEmail(ExternalIdentity identity, Affiliate? existingAffiliate)
+        {
+            Affiliate affiliate;
             if (existingAffiliate == null)
             {
-                affiliate = await _affiliateRepository.Create(new Affiliate
-                {
-                    Name = string.IsNullOrWhiteSpace(identity.Name) ? identity.Email : identity.Name,
-                    Email = identity.Email,
-                    ReferralCode = await generateUniqueReferralCode(),
-                    IsEmailActivated = identity.IsEmailVerifiedByProvider
-                });
+                affiliate = await createAffiliate(identity, isEmailActivated: true);
             }
-            else if (identity.IsEmailVerifiedByProvider)
+            else
             {
                 if (!existingAffiliate.IsEmailActivated)
                     await discardUnprovenAccess(existingAffiliate);
@@ -133,13 +143,38 @@ namespace Mirra_Portal_API.Services
                 existingAffiliate.EmailActivationCode = null;
                 affiliate = await _affiliateRepository.Update(existingAffiliate);
             }
-            else
-            {
-                throw new BadRequestException("An affiliate account with this e-mail already exists. Please sign in with your e-mail and password.");
-            }
 
             await _affiliateRepository.AddExternalLogin(affiliate.Id, identity.Provider, identity.Subject);
             return affiliate;
+        }
+
+        // Sem garantia do provedor de que o e-mail é do usuário, nada é vinculado agora: o vínculo só é criado
+        // quando o código enviado ao e-mail for confirmado junto com o ticket desta sessão.
+        private async Task<AffiliateSocialLoginResult> requireEmailActivation(ExternalIdentity identity, Affiliate? pendingAffiliate)
+        {
+            var affiliate = pendingAffiliate ?? await createAffiliate(identity, isEmailActivated: false);
+            affiliate = await sendActivationCode(affiliate);
+            return new AffiliateSocialLoginResult
+            {
+                Affiliate = affiliate,
+                ExternalLoginTicket = _externalLoginTicketService.Issue(affiliate.Id, identity.Provider, identity.Subject)
+            };
+        }
+
+        private async Task<Affiliate> createAffiliate(ExternalIdentity identity, bool isEmailActivated)
+        {
+            return await _affiliateRepository.Create(new Affiliate
+            {
+                Name = string.IsNullOrWhiteSpace(identity.Name) ? identity.Email! : identity.Name,
+                Email = identity.Email!,
+                ReferralCode = await generateUniqueReferralCode(),
+                IsEmailActivated = isEmailActivated
+            });
+        }
+
+        private AffiliateSocialLoginResult signedIn(Affiliate affiliate)
+        {
+            return new AffiliateSocialLoginResult { Affiliate = affiliate, Token = _tokenService.GenerateAffiliateToken(affiliate) };
         }
 
         // Uma conta nunca ativada pode ter sido criada por outra pessoa usando este e-mail (com senha ou com uma

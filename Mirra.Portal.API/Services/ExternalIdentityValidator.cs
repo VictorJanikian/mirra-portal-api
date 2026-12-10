@@ -109,10 +109,13 @@ namespace Mirra_Portal_API.Services
         }
 
         // Em contas corporativas o administrador do tenant pode preencher qualquer e-mail no usuário ("nOAuth").
-        // Só confiamos no e-mail de contas pessoais (verificado pela própria Microsoft) ou quando a claim opcional
-        // xms_edov confirma que o domínio do e-mail pertence ao tenant.
+        // Só confiamos na claim "email" (nunca no preferred_username) de contas pessoais, verificadas pela própria
+        // Microsoft, ou quando a claim opcional xms_edov confirma que o domínio do e-mail pertence ao tenant.
         private static bool isMicrosoftEmailVerified(ClaimsPrincipal principal)
         {
+            if (string.IsNullOrEmpty(principal.FindFirst("email")?.Value))
+                return false;
+
             var isPersonalAccount = principal.FindFirst("tid")?.Value == MicrosoftPersonalAccountsTenantId;
             return isPersonalAccount || isTrue(principal.FindFirst("xms_edov")?.Value);
         }

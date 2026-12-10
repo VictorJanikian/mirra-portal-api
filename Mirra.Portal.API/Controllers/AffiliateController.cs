@@ -38,9 +38,10 @@ namespace Mirra_Portal_API.Controllers
         }
 
         [HttpPost("activate")]
-        public Task<IActionResult> Activate([FromBody] ActivateEmailRequest request)
+        public Task<IActionResult> Activate([FromBody] AffiliateActivateRequest request)
         {
-            return handle(async () => Ok(toLoginResponse(await _affiliateService.ActivateEmail(request.Email, request.Code))));
+            return handle(async () => Ok(toLoginResponse(
+                await _affiliateService.ActivateEmail(request.Email, request.Code, request.ExternalLoginTicket))));
         }
 
         [HttpPost("login")]
@@ -56,7 +57,11 @@ namespace Mirra_Portal_API.Controllers
             {
                 var result = await _affiliateService.SocialLogin(request);
                 if (result.RequiresEmailActivation)
-                    return Accepted(new AffiliateActivationRequiredResponse { Email = result.Affiliate.Email });
+                    return Accepted(new AffiliateActivationRequiredResponse
+                    {
+                        Email = result.Affiliate.Email,
+                        ExternalLoginTicket = result.ExternalLoginTicket!
+                    });
 
                 return Ok(toLoginResponse((result.Token!, result.Affiliate)));
             });
