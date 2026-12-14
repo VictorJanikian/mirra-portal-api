@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Mirra_Portal_API.Database.DBEntities;
 using System.Diagnostics;
 
@@ -51,6 +51,8 @@ namespace Mirra_Portal_API.Database
         public DbSet<SchedulingStatusTableRow> SchedulingStatus => Set<SchedulingStatusTableRow>();
         public DbSet<SubscriptionStatusTableRow> SubscriptionStatus => Set<SubscriptionStatusTableRow>();
         public DbSet<SubscriptionPaymentLinkTableRow> SubscriptionPaymentLinks => Set<SubscriptionPaymentLinkTableRow>();
+        public DbSet<AffiliateTableRow> Affiliates => Set<AffiliateTableRow>();
+        public DbSet<AffiliateExternalLoginTableRow> AffiliateExternalLogins => Set<AffiliateExternalLoginTableRow>();
 
 
     }

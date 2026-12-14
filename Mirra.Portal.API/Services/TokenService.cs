@@ -1,4 +1,4 @@
-﻿using Microsoft.IdentityModel.Tokens;
+using Microsoft.IdentityModel.Tokens;
 using Mirra_Portal_API.Model;
 using Mirra_Portal_API.Security;
 using Mirra_Portal_API.Services.Interfaces;
@@ -9,6 +9,8 @@ namespace Mirra_Portal_API.Services
 {
     public class TokenService : ITokenService
     {
+        private const string CustomerAudience = "Web Apps";
+
         SigningConfigurations _signingConfigurations;
 
         public TokenService(SigningConfigurations signingConfigurations)
@@ -18,16 +20,24 @@ namespace Mirra_Portal_API.Services
 
         public Token GenerateToken(Customer customer)
         {
-            ClaimsIdentity identity;
+            return generateToken(customer.Id, customer.Name, customer.Email, CustomerAudience);
+        }
+
+        public Token GenerateAffiliateToken(Affiliate affiliate)
+        {
+            return generateToken(affiliate.Id, affiliate.Name, affiliate.Email, AffiliateAuthentication.Audience);
+        }
+
+        private Token generateToken(int userId, string name, string email, string audience)
+        {
             DateTime createdDate = DateTime.Now;
 
-
-            identity = new ClaimsIdentity(new Claim[]
+            var identity = new ClaimsIdentity(new Claim[]
                 {
                 new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
-                new(JwtRegisteredClaimNames.Nickname, customer.Name),
-                new(JwtRegisteredClaimNames.Email, customer.Email),
-                new(ClaimTypes.Sid, customer.Id.ToString()),
+                new(JwtRegisteredClaimNames.Nickname, name),
+                new(JwtRegisteredClaimNames.Email, email),
+                new(ClaimTypes.Sid, userId.ToString()),
              });
 
             DateTime expireDate = createdDate + TimeSpan.FromSeconds(86400);
@@ -36,24 +46,20 @@ namespace Mirra_Portal_API.Services
             var securityToken = handler.CreateToken(new SecurityTokenDescriptor
             {
                 Issuer = "Mirra AI",
-                Audience = "Web Apps",
+                Audience = audience,
                 SigningCredentials = _signingConfigurations.SigningCredentials,
                 Subject = identity,
                 NotBefore = createdDate,
                 Expires = expireDate,
                 IssuedAt = createdDate
             });
-            var writeToken = handler.WriteToken(securityToken);
 
-            var token = new Token()
+            return new Token()
             {
-                Value = writeToken,
+                Value = handler.WriteToken(securityToken),
                 DateCreated = createdDate,
                 DateExpiration = expireDate
             };
-
-            return token;
         }
-
     }
 }
