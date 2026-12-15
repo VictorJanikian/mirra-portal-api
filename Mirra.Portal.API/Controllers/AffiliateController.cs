@@ -19,12 +19,14 @@ namespace Mirra_Portal_API.Controllers
         private readonly IMapper _mapper;
         private readonly IAffiliateService _affiliateService;
         private readonly IdentityHelper _identityHelper;
+        private readonly ILogger<AffiliateController> _logger;
 
-        public AffiliateController(IMapper mapper, IAffiliateService affiliateService, IdentityHelper identityHelper)
+        public AffiliateController(IMapper mapper, IAffiliateService affiliateService, IdentityHelper identityHelper, ILogger<AffiliateController> logger)
         {
             _mapper = mapper;
             _affiliateService = affiliateService;
             _identityHelper = identityHelper;
+            _logger = logger;
         }
 
         [HttpPost("register")]
@@ -112,7 +114,8 @@ namespace Mirra_Portal_API.Controllers
             }
             catch (Exception e)
             {
-                return StatusCode(500, new ErrorResponse("Erro interno do servidor: " + e.Message));
+                _logger.LogError(e, "Unexpected error on affiliate endpoint {Path}", Request.Path);
+                return StatusCode(500, new ErrorResponse("Something went wrong on our side. Please try again in a few minutes."));
             }
         }
     }
