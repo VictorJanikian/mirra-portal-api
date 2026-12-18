@@ -1,5 +1,6 @@
 ﻿using Mirra_Portal_API.Database.Repositories.Interfaces;
 using Mirra_Portal_API.Exceptions;
+using Mirra_Portal_API.Helper;
 using Mirra_Portal_API.Model;
 using Mirra_Portal_API.Services.Interfaces;
 using System.Security.Cryptography;
@@ -24,6 +25,7 @@ namespace Mirra_Portal_API.Services
             var existingCustomer = await _customerRepository.GetByEmail(newCustomer.Email);
             ifCustomerExistsAndIsActivatedThrowsException(existingCustomer);
             newCustomer.Password = BCrypt.Net.BCrypt.HashPassword(newCustomer.Password);
+            newCustomer.ReferralCode = ReferralCodeHelper.Normalize(newCustomer.ReferralCode);
             var createdCustomer = customerExistsButIsNotActivated(existingCustomer) ?
                                   await updateCustomerPassword(existingCustomer, newCustomer) :
                                   await createCustomer(newCustomer);
@@ -52,6 +54,7 @@ namespace Mirra_Portal_API.Services
         private async Task<Customer> updateCustomerPassword(Customer existingCustomer, Customer newCustomer)
         {
             existingCustomer.Password = newCustomer.Password;
+            existingCustomer.ReferralCode ??= newCustomer.ReferralCode;
             return await _customerRepository.Update(existingCustomer);
         }
 

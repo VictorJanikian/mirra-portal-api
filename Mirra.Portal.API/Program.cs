@@ -30,6 +30,7 @@ configureJwt(builder.Services);
 builder.Services.Configure<StripeSettings>(configuration.GetSection("Stripe"));
 builder.Services.Configure<InstagramSettings>(configuration.GetSection("Instagram"));
 builder.Services.Configure<ApplicationSettings>(configuration);
+builder.Services.Configure<SocialLoginSettings>(configuration.GetSection("SocialLogin"));
 
 var app = builder.Build();
 
@@ -85,6 +86,10 @@ void addAutoMapper(IServiceCollection services)
 void addServices(IServiceCollection services)
 {
     services.AddScoped<ICustomerService, CustomerService>();
+    services.AddScoped<IAffiliateService, AffiliateService>();
+    services.AddScoped<IAffiliateRepository, AffiliateRepository>();
+    services.AddScoped<IExternalIdentityValidator, ExternalIdentityValidator>();
+    services.AddScoped<IExternalLoginTicketService, ExternalLoginTicketService>();
     services.AddScoped<IEmailService, EmailService>();
     services.AddScoped<ILoginService, LoginService>();
     services.AddScoped<ITokenService, TokenService>();

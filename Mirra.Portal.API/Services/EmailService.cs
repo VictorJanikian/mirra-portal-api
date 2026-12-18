@@ -1,4 +1,4 @@
-﻿using Mirra_Portal_API.Database.Repositories.Interfaces;
+using Mirra_Portal_API.Database.Repositories.Interfaces;
 using Mirra_Portal_API.Exceptions;
 using Mirra_Portal_API.Integration.Interfaces;
 using Mirra_Portal_API.Model;
@@ -89,6 +89,21 @@ namespace Mirra_Portal_API.Services
                 <p>Your password reset code is:</p>
                 <div style='font-size:2em; font-weight:bold; margin:20px 0; color:#4F46E5;'>{code}</div>
                 <p>This code expires in 15 minutes. If you did not request a password reset, please ignore this email.</p>
+                <br/>
+                <p style='color:#888;'>Mirra AI Team</p>
+                </body></html>";
+            var sender = _configuration["Email:From"];
+            await _emailIntegration.SendEmail(sender, recipientEmail, subject, body);
+        }
+
+        public async Task SendAffiliateActivationCode(string recipientEmail, string code)
+        {
+            var subject = code + " is your Mirra AI affiliate activation code";
+            var body = $@"<html><body style='font-family:sans-serif;'>
+                <h2>Welcome to the Mirra AI Affiliate Program!</h2>
+                <p>Your activation code is:</p>
+                <div style='font-size:2em; font-weight:bold; margin:20px 0; color:#4F46E5;'>{code}</div>
+                <p>Enter this code to activate your affiliate account. If you did not request this, please ignore this email.</p>
                 <br/>
                 <p style='color:#888;'>Mirra AI Team</p>
                 </body></html>";
